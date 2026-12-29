@@ -673,7 +673,7 @@
       $('today').replaceChildren(...(list.length ? list.slice().reverse().map(s => sessRow(s)) : [h('p', { class: 'empty' }, 'Nog geen sessie vandaag. Zodra de eerste klaar is, staat hier jullie eerste gebouw.')]));
     });
   }
-  $('b-addsess').onclick = () => { if (room) addSheet(); };
+  if ($('b-addsess')) $('b-addsess').onclick = () => { if (room) addSheet(); };
   let range = mem.get('range', 7);
   $('range').onclick = e => { const b = e.target.closest('button'); if (!b) return; range = +b.dataset.r; mem.set('range', range); drawDays(); };
   function slots() {
