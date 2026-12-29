@@ -1,0 +1,10 @@
+{
+  "name": "Stadslicht",
+  "short_name": "Stadslicht",
+  "lang": "nl",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0c2a33",
+  "theme_color": "#123f4e",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
+}

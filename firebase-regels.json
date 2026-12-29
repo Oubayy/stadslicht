@@ -1,0 +1,37 @@
+{
+  "rules": {
+    "rooms": {
+      "$code": {
+        ".read": "$code.length >= 8",
+        ".write": "$code.length >= 8 && newData.exists()",
+        "meta": { ".validate": "newData.hasChildren(['created'])" },
+        "timer": { ".validate": "newData.hasChildren(['phase', 'status', 'len', 'cfg'])" },
+        "music": { ".validate": "newData.hasChildren(['id', 'pos', 'at'])" },
+        "sessions": {
+          "$sid": {
+            ".validate": "newData.hasChildren(['start', 'end', 'len', 'day'])",
+            "len": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 600" },
+            "day": { ".validate": "newData.isString() && newData.val().length == 10" },
+            "minutes": {
+              "$uid": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 600" }
+            }
+          }
+        },
+        "people": {
+          "$uid": {
+            "task": { ".validate": "newData.isString() && newData.val().length <= 80" }
+          }
+        },
+        "tracks": {
+          "$id": {
+            ".validate": "$id.length == 11",
+            "title": { ".validate": "newData.isString() && newData.val().length <= 200" }
+          }
+        },
+        "presence": {},
+        "spark": {},
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}
