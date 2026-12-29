@@ -125,7 +125,7 @@
     <fieldset><legend>Wie ben jij?</legend><div id="join-names" class="names"></div></fieldset>
     <div id="join-code">
       <label for="code">Kamercode</label>
-      <div class="row"><input id="code" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="8" maxlength="40" required><button type="button" class="btn" id="b-newcode">Nieuwe code</button></div>
+      <div class="row"><input id="code" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200" placeholder="bijvoorbeeld maan-tram-brug-kade-4821"><button type="button" class="btn" id="b-newcode">Nieuwe code</button></div>
       <p class="muted" id="code-hint">Gebruik allebei dezelfde code. Behandel hem als een wachtwoord.</p>
     </div>
     <button class="moon wide">Naar binnen</button>
@@ -140,9 +140,12 @@
 <div id="tip" class="tip" hidden></div>
 
 <noscript>Zet JavaScript aan om Stadslicht te gebruiken.</noscript>
+<script>/* voor iPhones en Macs van voor 2024 */if(!Promise.withResolvers)Promise.withResolvers=function(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return{promise,resolve,reject}}</script>
 <script src="config.js"></script>
 <script src="logic.js"></script>
 <script src="firebase-db.js"></script>
+<script src="trystero.js"></script>
+<script src="p2p.js"></script>
 <script src="sync.js"></script>
 <script src="sound.js"></script>
 <script src="scene.js"></script>

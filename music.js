@@ -16,7 +16,8 @@
     audio.addEventListener('playing', () => { blocked = false; on.change(); });
     audio.addEventListener('loadedmetadata', () => apply());
     audio.addEventListener('error', () => { if (isFile()) { error = 'Het muziekbestand is niet gevonden. Staat het mee op GitHub?'; on.change(); } });
-    addEventListener('pointerup', () => { if (blocked) { blocked = false; tries = 0; apply(); } });
+    // Niet bij de afspeelknop zelf: die regelt het, en zou anders de muziek voor allebei stoppen
+    addEventListener('pointerup', x => { if (blocked && !(x.target.closest && x.target.closest('#d-play'))) { blocked = false; tries = 0; apply(); } });
     if ('mediaSession' in navigator) {
       try {
         navigator.mediaSession.setActionHandler('play', () => rejoin());

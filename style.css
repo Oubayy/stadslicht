@@ -236,6 +236,7 @@ body.filling .top, body.filling .stage, body.filling .dock { visibility: hidden;
 .rw .prog { margin-top: 6px; background: rgba(238,245,240,.14); }
 
 /* ── Dagsamenvatting ── */
+#recap { grid-auto-rows: minmax(min-content, 1fr); }
 #recap .sheet { padding: 0; overflow: hidden; gap: 0; }
 #recap canvas { width: 100%; aspect-ratio: 16/8.5; display: block; }
 .rc-nav { position: absolute; top: 10px; left: 10px; display: flex; gap: 4px; }
@@ -275,7 +276,7 @@ body.filling .top, body.filling .stage, body.filling .dock { visibility: hidden;
   .brand { font-size: 24px; }
   .top { gap: 0; padding-left: 16px; padding-right: 8px; }
   .ghost { padding: 0 9px; font-size: 15px; }
-  #conn { font-size: 13px; padding: 4px 9px; }
+  #conn { font-size: 13px; padding: 4px 9px; position: absolute; top: calc(max(14px, env(safe-area-inset-top)) + 44px); left: 50%; transform: translateX(-50%); white-space: nowrap; }
   .stage { padding-left: 16px; padding-right: 16px; }
   .vol { width: 74px; } .vol svg { display: none; }
   .dock { gap: 0; padding-left: 8px; padding-right: 8px; }
@@ -284,6 +285,7 @@ body.filling .top, body.filling .stage, body.filling .dock { visibility: hidden;
   .band { padding-left: 16px; padding-right: 16px; }
   .sess { grid-template-columns: 1fr; }
   .sess .muted { display: inline; margin-left: 8px; }
+  .sess .del { margin-left: 12px; }
   td, th { padding-left: 3px; padding-right: 3px; font-size: 15px; }
   .sheet { padding: 22px 18px; }
   .rc { padding: 18px 18px 22px; }

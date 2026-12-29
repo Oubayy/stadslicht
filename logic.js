@@ -73,17 +73,20 @@
     }
     return n;
   }
-  function endFocus(t, end, len) {
-    const last = { sid: t.sid, start: t.start, day: t.day, end, len, joined: clone(t.joined || {}) };
+  // 'at' zegt hoe zeker het einde is: tot dat moment weten we dat er echt gestudeerd werd.
+  // Zonder account gebruikt p2p.js dat om te kiezen als twee toestellen iets anders bewaard hebben.
+  function endFocus(t, end, len, at) {
+    const last = { sid: t.sid, start: t.start, day: t.day, end, len, at, joined: clone(t.joined || {}) };
     const rest = t.cfg.rest * MIN;
     const n = { phase: 'break', status: 'idle', len: rest, left: rest, cfg: clone(t.cfg), last };
     return t.cfg.autoRest ? begin(n, end) : n;
   }
+  const lastAct = t => (t.act && t.act.at) || t.start;
   function finish(t, now) {
     t = norm(t);
     if (t.phase !== 'focus' || t.status === 'idle') return undefined;
     const m = Math.floor(elapsed(t, now) / MIN);
-    return m < 1 ? idle(t.cfg, t.last) : endFocus(t, now, m);
+    return m < 1 ? idle(t.cfg, t.last) : endFocus(t, now, m, t.status === 'paused' ? lastAct(t) : now);
   }
   const toIdle = t => { t = norm(t); return idle(t.cfg, t.last); };
 
@@ -92,7 +95,8 @@
   function advance(t, now) {
     t = norm(t);
     if (t.status !== 'running' || now < t.endsAt) return t;
-    if (t.phase === 'focus') return advance(endFocus(t, t.endsAt, Math.round(t.len / MIN)), now);
+    // Pas later gemerkt dat de tijd om was? Dan was de site dicht en is dit maar een vermoeden
+    if (t.phase === 'focus') return advance(endFocus(t, t.endsAt, Math.round(t.len / MIN), now - t.endsAt < 90000 ? t.endsAt : lastAct(t)), now);
     return idle(t.cfg, t.last);
   }
 
@@ -112,11 +116,20 @@
   }
 
   /* ── Sessies en statistiek ─────────────────────────────── */
+  const isTime = v => Number.isFinite(v) && v >= 0 && v < 4102444800000; // tot het jaar 2100
   function sessionList(map) {
-    return Object.entries(map || {})
-      .filter(([, s]) => s && s.len && s.day && s.start)
-      .map(([id, s]) => ({ id, start: s.start, end: s.end, len: s.len, day: s.day, joined: s.joined || {}, minutes: s.minutes || {} }))
-      .sort((a, b) => a.start - b.start);
+    const out = [];
+    for (const [id, raw] of Object.entries(map || {})) {
+      if (!raw || typeof raw !== 'object') continue;
+      const s = raw.len || !raw.own ? raw : Object.assign({}, raw, raw.own), minutes = {};
+      if (!isTime(s.start) || !Number.isInteger(s.len) || s.len < 1 || s.len > 600 || !/^\d{4}-\d\d-\d\d$/.test(s.day)) continue;
+      for (const [u, v] of Object.entries(s.minutes || {})) if (Number.isFinite(v) && v >= 0) minutes[u] = Math.min(600, Math.round(v));
+      if (!raw.len && !Object.keys(minutes).length) continue;
+      // Studeerde één van jullie langer door dan de ander wist, dan telt de langste tijd
+      const len = Math.max(s.len, ...Object.values(minutes)), full = s.start + len * MIN;
+      out.push({ id, start: s.start, end: isTime(s.end) ? (len > s.len ? Math.max(s.end, full) : s.end) : full, len, day: s.day, joined: Object.assign({}, s.joined), minutes });
+    }
+    return out.sort((a, b) => a.start - b.start);
   }
   function days(list, uids) {
     const by = new Map();
@@ -189,7 +202,7 @@
   const cleanCode = s => String(s || '').toLowerCase().trim().replace(/[\s_]+/g, '-').replace(/[^a-z0-9-]/g, '').slice(0, 40);
 
   root.Logic = {
-    MIN, DEFAULT_CFG, clamp, pad, idle, norm, remaining, elapsed, start, pause, resume, adjust, configure,
+    MIN, DEFAULT_CFG, isTime, lastAct, clamp, pad, idle, norm, remaining, elapsed, start, pause, resume, adjust, configure,
     finish, toIdle, advance, dayKey, dayDate, shiftDay, sessionList, days, streak, stats, rank, RANKS,
     milestone, cols, musicPos, videoId, slug, cleanCode
   };

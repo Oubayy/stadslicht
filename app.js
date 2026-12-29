@@ -49,11 +49,11 @@
   const hm = n => (n < 60 ? '' : `${Math.floor(n / 60)} u ${L.pad(n % 60)}`);
   const clockText = s => (s >= 3600 ? `${Math.floor(s / 3600)}:${L.pad(Math.floor(s / 60) % 60)}` : `${Math.floor(s / 60)}`) + `:${L.pad(Math.floor(s) % 60)}`;
 
-  function toast(text) {
+  function toast(text, ms) {
     const e = h('p', { class: 'toast' }, text);
     $('toasts').append(e);
     while ($('toasts').children.length > 2) $('toasts').firstChild.remove();
-    setTimeout(() => e.remove(), 3800);
+    setTimeout(() => e.remove(), ms || 3800);
   }
 
   /* ── Lagen (dialogen) ───────────────────────────────────── */
@@ -76,13 +76,14 @@
     if (e.code === 'Space' && !openLayer && store && !/^(INPUT|BUTTON|A)$/.test(document.activeElement.tagName)) { e.preventDefault(); $('b-main').click(); }
   });
   addEventListener('pointerdown', () => { S.boot(); applyRain(); }, { capture: true });
-  addEventListener('keydown', () => S.boot(), { capture: true });
+  // Op een telefoon telt pas loslaten als tik; zonder dit blijft de bel aan het einde stil
+  for (const ev of ['pointerup', 'click', 'keydown']) addEventListener(ev, () => S.boot(), { capture: true });
 
   /* ── Binnenkomen ────────────────────────────────────────── */
   const WORDS = 'maan ster brug tram gracht toren fiets lamp regen kade plein dak nacht licht molen haven wolk raam poort stoep klok lift kraan boot'.split(' ');
   function newCode() {
-    const r = crypto.getRandomValues(new Uint32Array(4));
-    return [0, 1, 2].map(i => WORDS[r[i] % WORDS.length]).join('-') + '-' + (1000 + (r[3] % 9000));
+    const r = crypto.getRandomValues(new Uint32Array(5));
+    return [0, 1, 2, 3].map(i => WORDS[r[i] % WORDS.length]).join('-') + '-' + (1000 + (r[4] % 9000));
   }
   function joinScreen(code, invited) {
     let pick = P.findIndex(p => p.id === mem.get('uid', ''));
@@ -91,15 +92,17 @@
       onclick: () => { pick = p.i; S.click(); draw(); $('join-names').children[p.i].focus(); }
     }, h('span', { class: 'lamp' }), p.name)));
     draw();
-    $('code').value = code || newCode();
+    $('code').value = code || '';
     $('b-newcode').hidden = invited;
     if (invited) $('code-hint').textContent = 'Deze code kwam mee met je uitnodiging. Je hoeft niets te doen.';
+    else if (!code) $('code-hint').textContent = 'Heeft je vriend al een kamer? Plak hier jullie kamercode of de uitnodigingslink. Nog geen kamer? Tik op Nieuwe code.';
     $('b-newcode').onclick = () => { $('code').value = newCode(); };
     $('join-form').onsubmit = e => {
       e.preventDefault();
-      const c = L.cleanCode($('code').value), err = $('join-error');
+      const v = $('code').value, c = L.cleanCode((v.match(/kamer=([^&\s]+)/) || [0, v])[1]), err = $('join-error');
       err.hidden = true;
       if (pick < 0) { err.textContent = 'Kies eerst wie je bent.'; err.hidden = false; return; }
+      if (!c) { err.textContent = 'Plak jullie kamercode of de uitnodigingslink, of tik op Nieuwe code.'; err.hidden = false; return; }
       if (c.length < 8) { err.textContent = 'De kamercode moet minstens 8 tekens lang zijn.'; err.hidden = false; return; }
       joinedByCode = invited || c !== code;
       S.boot(); hide('join'); enter(P[pick], c);
@@ -107,6 +110,7 @@
     };
     document.body.classList.add('out'); show('join');
   }
+  addEventListener('hashchange', () => { if (/kamer=/.test(location.hash)) location.reload(); }); // uitnodiging geplakt in een open tabblad
   function boot() {
     scene = window.Scene.hero($('scene')); rain = window.Scene.rain($('rain')); fx = window.Scene.fx($('fx'));
     S.setMuted(mem.get('muted', false)); S.setVolume(mem.get('sfx', 0.8));
@@ -126,7 +130,7 @@
     document.body.classList.remove('out');
     me = who; pal = P[1 - who.i];
     mem.set('uid', me.id); mem.set('code', code);
-    store = url && window.Sync.validUrl(url) ? window.Sync.firebaseStore(url, code) : window.Sync.localStore(code);
+    store = url && window.Sync.validUrl(url) ? window.Sync.firebaseStore(url, code) : window.P2P.can() ? window.P2P.p2pStore(code, { relays: C && C.RELAYS }) : window.Sync.localStore(code);
     store.code = code;
     M.init({
       audio: $('audio'), host: $('yt'), now: () => store.now(), change: drawMusic,
@@ -137,6 +141,7 @@
     let slow = 0;
     store.onStatus(s => {
       conn = s; clearTimeout(slow);
+      if (s === 'geblokkeerd') toast(`${pal.name} is gevonden, maar dit netwerk laat geen rechtstreekse verbinding toe. Probeer een ander netwerk of een hotspot.`, 9000);
       if (s === 'offline') slow = setTimeout(() => { if (!room) toast('Geen verbinding. Kijk of de DATABASE_URL in config.js juist is.'); }, 9000);
       drawConn();
     });
@@ -160,30 +165,36 @@
     if (first) {
       const raw = L.norm(r.timer);
       seenEnd = raw.last ? raw.last.sid : null; seenAct = raw.act ? raw.act.at : 0; seenSpark = r.spark ? r.spark.at : 0;
-      if (!r.meta) {
+      if (!r.meta && !store.p2p) {
         if (joinedByCode) toast('Nieuwe kamer geopend. Deel je code met ' + pal.name + '.');
         store.update({ 'meta/created': store.now() }).catch(() => {});
       }
     }
-    sessions = L.sessionList(r.sessions);
+    const nt = r.timer;
+    if (prev && nt && prev.phase === 'focus' && prev.status !== 'idle' && nt.phase === 'focus' && nt.status !== 'idle' && nt.sid !== prev.sid && nt.act && nt.act.by !== me.id && nt.act.at <= seenAct + 1) toast(`Je doet nu mee met de sessie van ${pal.name}`);
+    sessions = L.sessionList(r.sessions).filter(s => !(nt && nt.sid === s.id)); // een lopende sessie is nog niet klaar
     days = L.days(sessions, UIDS);
     saveLast();
     tick();
     drawAll();
     M.apply(music(), track());
     if (r.spark && r.spark.at > seenSpark) { seenSpark = r.spark.at; if (r.spark.by !== me.id && store.now() - r.spark.at < 15000) launch(P.find(p => p.id === r.spark.by) || pal); }
+    if (ci && ci.stage === 'ask' && !ci.edit) { // intussen op een ander toestel ingevuld, verwijderd of ingekort
+      const s = sessions.find(x => x.id === ci.s.id);
+      if (!s || me.id in s.minutes) closeCheckin(); else if (s.len !== ci.s.len) { closeCheckin(); openCheckin(s); }
+    }
     if (openLayer === 'checkin') friendUpdate();
-    else if (!openLayer) autoCheckin(first);
+    else if (!openLayer) autoCheckin();
     if (openLayer === 'recap') memo('recap', [rcDay, sessions], () => drawRecap(false));
   }
   // Een afgelopen sessie wordt één keer in de geschiedenis gezet, door wie er ook online is
   function saveLast() {
     const l = room.timer && room.timer.last;
-    if (!l || !l.sid || recorded.has(l.sid) || (room.sessions && room.sessions[l.sid] && room.sessions[l.sid].end)) return;
-    recorded.add(l.sid);
+    if (!l || !l.sid || recorded.has(l.sid + l.end) || (room.sessions && room.sessions[l.sid] && room.sessions[l.sid].end === l.end)) return;
+    recorded.add(l.sid + l.end);
     const k = `sessions/${l.sid}/`, u = { [k + 'start']: l.start, [k + 'end']: l.end, [k + 'len']: l.len, [k + 'day']: l.day };
     for (const id of Object.keys(l.joined || {})) u[`${k}joined/${id}`] = true;
-    store.update(u).catch(() => recorded.delete(l.sid));
+    store.update(u, l.at || l.end).catch(() => recorded.delete(l.sid + l.end));
   }
 
   function tick() {
@@ -193,7 +204,7 @@
     if (t !== raw && !advancing) {
       advancing = true;
       store.txTimer(c => { if (!c) return undefined; const n = L.advance(c, store.now()); return n === c ? undefined : n; })
-        .then(r => { if (r.committed && follow() && music().playing && t.phase === 'break') setMusic({ playing: false }); })
+        .then(r => { if (r.committed && raw.phase === 'focus' && follow() && !store.p2p) stopMusicAt(raw.endsAt); })
         .catch(() => {}).finally(() => { advancing = false; });
     }
     if (t.phase === 'focus' && t.status !== 'idle' && raw.sid === t.sid && !(t.joined || {})[me.id]) {
@@ -219,7 +230,7 @@
   function focusEnded(last) {
     S.focusDone();
     notify('Sessie klaar', `${last.len} minuten voorbij. Hoeveel daarvan was je gefocust?`);
-    setTimeout(() => autoCheckin(false), 1200);
+    setTimeout(() => autoCheckin(), 1200);
   }
   function restEnded() { S.restDone(); toast('De pauze is voorbij. Klaar voor de volgende?'); notify('Pauze voorbij', 'Klaar voor de volgende sessie?'); }
   function remoteAct(what) {
@@ -231,6 +242,7 @@
   /* ── Timer bedienen ─────────────────────────────────────── */
   async function act(what, fn, play) {
     if (!room) return false;
+    if (store.ready === false) { $('b-main').disabled = true; $('b-main').textContent = 'Even verbinden\u2026'; await store.settled; $('b-main').disabled = false; delete seen.state; }
     try {
       const r = await store.txTimer(c => {
         const n = fn(c, store.now());
@@ -238,7 +250,7 @@
         n.act = { by: me.id, what, at: store.now() };
         return n;
       });
-      if (r.committed && play !== undefined && follow() && music().playing !== play) setMusic({ playing: play });
+      if (r.committed && play !== undefined && follow() && (!!music0().playing !== play || !!music().playing !== play)) setMusic({ playing: play });
       return r.committed;
     } catch (e) { toast('Dat lukte niet. Controleer je verbinding.'); return false; }
   }
@@ -256,13 +268,17 @@
   const nudge = d => () => { S.click(); act(d > 0 ? 'more' : 'less', (c, now) => L.adjust(c, now, d * 5 * MIN)).then(ok => { if (!ok) toast('Korter dan dit kan niet.'); }); };
   $('b-more').onclick = nudge(1); $('b-less').onclick = nudge(-1);
 
+  function dropSession() {
+    const sid = t.sid, at = t.status === 'paused' ? L.lastAct(t) : undefined;
+    act('drop', c => (c && c.sid === sid ? L.toIdle(c) : undefined), false).then(ok => { if (ok && sid && store.p2p) store.update({ [`sessions/${sid}`]: null }, at); });
+  }
   function stopSheet() {
     const m = Math.floor(L.elapsed(t, store.now()) / MIN);
     sheet('Sessie stoppen?',
       h('p', { class: 'lead' }, m < 1 ? 'Er is nog geen volle minuut voorbij, dus er valt niets op te slaan.' : `Jullie zijn ${mins(m)} bezig. Dit geldt voor jullie allebei.`),
       h('div', { class: 'set' },
         m >= 1 && h('button', { class: 'moon wide', onclick: () => { hide('sheet'); act('finish', L.finish, false); } }, `Afronden met ${m} min`),
-        h('button', { class: 'btn danger', onclick: () => { hide('sheet'); act('drop', c => L.toIdle(c), false); } }, 'Weggooien'),
+        h('button', { class: 'btn danger', onclick: () => { hide('sheet'); dropSession(); } }, 'Weggooien'),
         h('button', { class: 'btn', onclick: () => hide('sheet') }, 'Verder studeren')));
   }
   function timesSheet() {
@@ -322,7 +338,7 @@
   }
 
   /* ── Wie is er ──────────────────────────────────────────── */
-  const isOn = p => p === me ? conn !== 'offline' && conn !== 'denied' : store.isOn((room.presence || {})[p.id]);
+  const isOn = p => p === me ? store.p2p || (conn !== 'offline' && conn !== 'denied') : store.isOn((room.presence || {})[p.id]);
   function drawWho() {
     if (!room || !t) return;
     P.forEach(p => {
@@ -340,21 +356,33 @@
     });
   }
   function drawConn() {
-    $('conn').textContent = { local: 'Proefmodus, alleen op dit toestel', offline: 'Verbinden\u2026', denied: 'Geen toegang tot de database' }[conn] || '';
+    $('conn').textContent = { local: 'Proefmodus, alleen op dit toestel', offline: 'Verbinden\u2026', denied: 'Geen toegang tot de database', zoekt: `${pal.name} zoeken\u2026`, los: 'Geen verbinding', geblokkeerd: 'Netwerk blokkeert' }[conn] || '';
+    clearTimeout(drawConn.t);
+    if (conn === 'zoekt') drawConn.t = setTimeout(() => { $('conn').textContent = ''; }, 25000); // daarna zegt "Niet hier" genoeg
     if (conn === 'denied') toast('Firebase weigert toegang. Plak de regels uit firebase-regels.json in het tabblad Regels.');
     drawWho();
   }
 
   /* ── Muziek ─────────────────────────────────────────────── */
   const tracks = () => BUILTIN.concat(Object.entries((room && room.tracks) || {}).filter(([id]) => !BUILTIN.some(b => b.id === id)).map(([id, x]) => ({ id, title: x.title || 'YouTube-video', yt: id, own: true })));
-  const music = () => (room && room.music) || { id: BUILTIN[0] ? BUILTIN[0].id : '', playing: false, pos: 0, at: 0, follow: true };
+  // Zonder account schrijft niemand op dat de muziek stopt aan het einde: dat volgt uit de timer zelf
+  const music = () => {
+    const m = music0(), l = store && store.p2p && room && room.timer && room.timer.last;
+    return l && m.playing && m.follow !== false && l.end > m.at ? Object.assign({}, m, { playing: false, pos: L.musicPos(m, l.end, 0), at: l.end }) : m;
+  };
+  const music0 = () => (room && room.music) || { id: BUILTIN[0] ? BUILTIN[0].id : '', playing: false, pos: 0, at: 0, follow: true };
   const track = () => tracks().find(x => x.id === music().id) || tracks()[0] || null;
   const follow = () => music().follow !== false;
-  function setMusic(ch) {
+  async function setMusic(ch) {
+    if (store.ready === false) { $('d-title').textContent = 'Even verbinden\u2026'; await store.settled; delete seen.music; }
     const m = music(), now = store.now();
     const next = Object.assign({ id: m.id, playing: !!m.playing, pos: L.musicPos(m, now, M.duration()), at: now, follow: follow() }, ch);
     if (!next.id) return;
     return store.update({ music: next });
+  }
+  function stopMusicAt(at) {
+    const m = music(); if (!m.playing || m.at > at) return;
+    store.update({ music: { id: m.id, playing: false, pos: L.musicPos(m, at, M.duration()), at, follow: follow() } }, at);
   }
   function skipTrack() { const l = tracks(), i = l.findIndex(x => x.id === (track() || {}).id); if (l.length) setMusic({ id: l[(i + 1) % l.length].id, pos: 0 }); }
   const toggleMusic = () => { S.click(); const i = M.info(); if (music().playing && (i.paused || i.blocked)) M.rejoin(); else setMusic({ playing: !music().playing }); };
@@ -429,10 +457,11 @@
   /* ── Invullen: hoeveel minuten was je echt gefocust? ────── */
   let ci = null;
   const pendingList = () => sessions.filter(s => s.joined[me.id] && !(me.id in s.minutes));
-  function autoCheckin(first) {
-    if (openLayer || !room) return;
+  function autoCheckin() {
+    if (openLayer || !room || store.ready === false) return;
+    if (t && t.phase === 'focus' && t.status === 'running') return; // niet storen tijdens het focussen, de herinnering blijft staan
     const p = pendingList().filter(s => !snoozed.has(s.id) && store.now() - s.end < 12 * 60 * MIN).pop();
-    if (p) openCheckin(p); else if (first) return;
+    if (p) openCheckin(p);
   }
   function lampTower(len, color, extra) {
     const e = h('div', Object.assign({ class: 'tw', style: { '--cols': L.cols(len), '--c': color } }, extra), Array.from({ length: len }, () => h('i')));
@@ -530,7 +559,7 @@
     const strip = sessions.map(x => (x.id === s.id ? Object.assign({}, x, { minutes: Object.fromEntries(Object.entries(x.minutes).filter(([u]) => u !== me.id)) }) : x));
     const base = tot(strip), after = tot(strip.map(x => (x.id === s.id ? Object.assign({}, x, { minutes: Object.assign({}, x.minutes, { [me.id]: n }) }) : x)));
     if (!c.edit) held = { id: s.id, uid: me.id };
-    store.update({ [`sessions/${s.id}/minutes/${me.id}`]: n, [`sessions/${s.id}/joined/${me.id}`]: true }).catch(() => toast('Opslaan lukte niet. Controleer je verbinding.'));
+    store.update(Object.assign({ [`sessions/${s.id}/minutes/${me.id}`]: n, [`sessions/${s.id}/joined/${me.id}`]: true }, store.p2p ? { [`sessions/${s.id}/own`]: { start: s.start, end: s.end, len: s.len, day: s.day } } : {})).catch(() => toast('Opslaan lukte niet. Controleer je verbinding.'));
     if (c.edit) { S.confirm(r); toast(`Aangepast van ${old} naar ${mins(n)}`); closeCheckin(); return; }
 
     // 1. Het gebouw klinkt en gloeit
@@ -730,8 +759,9 @@
   function removeSheet(s) {
     sheet('Sessie verwijderen?', h('p', { class: 'lead' }, `De sessie van ${fTime.format(s.start)} verdwijnt voor jullie allebei, met alle ingevulde minuten.`),
       h('div', { class: 'acts' }, h('button', { class: 'btn danger', onclick: () => {
-        recorded.add(s.id); const u = { [`sessions/${s.id}`]: null };
+        recorded.add(s.id + s.end); const u = { [`sessions/${s.id}`]: null };
         if (room.timer && room.timer.last && room.timer.last.sid === s.id) { u['timer/last'] = null; seenEnd = null; }
+        if (music0().playing && !music().playing) u.music = music();
         store.update(u); hide('sheet');
       } }, 'Verwijder'), h('button', { class: 'btn', onclick: () => openRecap(s.day) }, 'Toch niet')));
   }
@@ -762,7 +792,7 @@
     if (!store) return;
     const link = `${location.origin === 'null' ? 'file://' : location.origin}${location.pathname}#kamer=${store.code}`;
     const inp = h('input', { type: 'text', id: 'inv', readonly: true, value: link, 'aria-label': 'Uitnodigingslink' });
-    sheet(`Nodig ${pal.name} uit`, h('p', { class: 'lead' }, store.live ? `Stuur deze link naar ${pal.name}. Wie hem opent, komt meteen in jullie kamer.` : 'Je zit in proefmodus. Vul eerst de DATABASE_URL in config.js in, anders ziet je vriend een eigen, lege kamer.'),
+    sheet(`Nodig ${pal.name} uit`, h('p', { class: 'lead' }, store.live ? `Stuur deze link naar ${pal.name}. Wie hem opent, komt meteen in jullie kamer.${store.p2p ? ' Jullie zien elkaar als jullie de site allebei open hebben.' : ''}` : 'Deze browser kan geen verbinding maken met je vriend, dus alles blijft op dit toestel. Probeer een recente versie van Chrome, Edge, Firefox of Safari.'),
       inp, h('button', { class: 'moon wide', onclick: async () => {
         if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'Stadslicht', url: link }); return; } catch (e) { if (e.name === 'AbortError') return; } }
         try { await navigator.clipboard.writeText(link); } catch (e) { inp.select(); document.execCommand('copy'); }
@@ -779,7 +809,7 @@
       chk('Geluiden van de site', !mem.get('muted', false), e => { mem.set('muted', !e.checked); S.setMuted(!e.checked); }),
       h('label', { class: 'slider' }, 'Volume van de geluiden', vol),
       chk('Scherm aan laten tijdens een sessie', mem.get('awake', true), e => mem.set('awake', e.checked)),
-      chk('Melding als een sessie of pauze voorbij is', mem.get('notify', false) && 'Notification' in window && Notification.permission === 'granted', async e => {
+      !/Android/i.test(navigator.userAgent) && chk('Melding als een sessie of pauze voorbij is', mem.get('notify', false) && 'Notification' in window && Notification.permission === 'granted', async e => {
         if (!e.checked) { mem.set('notify', false); return; }
         const ok = 'Notification' in window && (await Notification.requestPermission()) === 'granted';
         mem.set('notify', ok); e.checked = ok; if (!ok) toast('Je browser laat geen meldingen toe.');
@@ -787,7 +817,7 @@
       h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: timesSheet }, 'Eigen tijden'),
         h('button', { class: 'btn', onclick: () => { mem.set('uid', ''); location.reload(); } }, 'Wissel van persoon'),
         h('button', { class: 'btn', onclick: () => { mem.set('code', ''); mem.set('uid', ''); location.reload(); } }, 'Verlaat kamer')),
-      h('p', { class: 'muted' }, `Je bent ${me.name} in kamer ${store.code}. Je geschiedenis blijft bewaard zolang je de code kent.`));
+      h('p', { class: 'muted' }, `Je bent ${me.name} in kamer ${store.code}. ` + (store.p2p ? `Je geschiedenis staat in deze browser en in die van ${pal.name}.` : 'Je geschiedenis blijft bewaard zolang je de code kent.')));
   };
   document.querySelectorAll('.over').forEach(o => o.addEventListener('pointerdown', e => { if (e.target === o && (o.id === 'recap' || o.id === 'sheet')) hide(o.id); }));
 

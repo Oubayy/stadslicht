@@ -1,6 +1,7 @@
-/* Opslag en live sync. Twee smaken met dezelfde knoppen:
-   - Firebase: echt samen, over het internet.
-   - Lokaal: proefmodus in één browser (werkt tussen tabbladen). */
+/* Opslag en live sync. Drie smaken met dezelfde knoppen:
+   - p2p.js: rechtstreeks van browser naar browser, zonder account (standaard).
+   - Firebase: via een eigen database, als DATABASE_URL is ingevuld.
+   - Lokaal: noodgeval, als de browser geen rechtstreekse verbinding kan maken. */
 (function () {
   'use strict';
   const clean = o => (o === null || o === undefined ? null : JSON.parse(JSON.stringify(o)));

@@ -1,12 +1,11 @@
 // ─────────────────────────────────────────────────────────────
-//  Dit is het ENIGE bestand dat je zelf moet aanpassen.
+//  Hier kun je namen en muziek aanpassen. Het hoeft niet.
 //  Laat de aanhalingstekens "..." altijd staan.
 // ─────────────────────────────────────────────────────────────
 window.STADSLICHT = {
 
-  // Plak hier de link van je Firebase-database (zie README, stap 1).
-  // Voorbeeld: "https://stadslicht-1234-default-rtdb.europe-west1.firebasedatabase.app"
-  // Zolang dit leeg is, draait de site in proefmodus: alles blijft op je eigen toestel.
+  // Laat dit leeg: jullie browsers verbinden dan rechtstreeks, zonder account.
+  // Lukt dat niet op jullie netwerk? Plak hier de link van een Firebase-database (zie README).
   DATABASE_URL: "",
 
   // Jullie twee namen.
