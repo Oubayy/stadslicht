@@ -5,7 +5,7 @@
   const L = root.Logic || (typeof require !== 'undefined' ? require('./logic.js') : null);
   const clean = o => (o === null || o === undefined ? null : JSON.parse(JSON.stringify(o)));
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const okPath = p => typeof p === 'string' && p.length < 200 && p.split('/').every(s => /^[\w-]+$/.test(s) && s !== '__proto__');
+  const okPath = p => typeof p === 'string' && p.length < 200 && p.split('/').every(s => /^[\w-][\w.-]*$/.test(s) && s !== '__proto__');
 
   const okEntry = (p, x) => okPath(p) && Array.isArray(x) && L.isTime(x[1]);
   const okTimer = t => {
@@ -139,7 +139,7 @@
     /* De echte tijd komt van de webserver zelf. Zo werkt alles ook als de klok van een toestel fout staat.
        StadsKlok geeft die correctie door aan Trystero, want doorgeefluiken weigeren berichten met een oude tijd. */
     let off = read('stadslicht:klok') || 0, base = null;
-    const now = () => Date.now() + off;
+    const now = () => Math.round(Date.now() + off); // altijd hele milliseconden: sessienamen worden hiervan gemaakt
     const setOff = v => { off = v; root.StadsKlok = v; write('stadslicht:klok', v); };
     root.StadsKlok = off;
     const klok = (async () => {
@@ -257,6 +257,8 @@
       onStatus(f) { onStat = f; f(stat); },
       onRoom(f) { onRoom = f; klok.then(emit); },
       update(paths, at) {
+        // Nooit stil iets weigeren: wat niet bewaard kan worden, moet de site weten
+        const bad = Object.keys(paths).find(p => !okPath(p)); if (bad) return Promise.reject(new Error('Kan dit niet bewaren: ' + bad));
         const d = { e: {} }, ts = at || doc.stamp(now()); let ch = false;
         const put = (p, v) => { const x = [clean(v), ts, dev]; if (doc.put(p, x)) { d.e[p] = x; ch = true; } };
         for (const [p, v] of Object.entries(paths)) {

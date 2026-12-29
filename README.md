@@ -45,6 +45,7 @@ Op je telefoon kun je de site op je beginscherm zetten via het deelmenu van je b
 
 | Wat je ziet | Wat je doet |
 | --- | --- |
+| Een sessie staat niet in de lijst | Klik onder **Vandaag** op **Sessie toevoegen die ontbreekt**. Daarna vullen jullie allebei je minuten in. |
 | Je vriend blijft op "Niet hier" staan | Hebben jullie de site allebei open, met dezelfde kamercode? Kijk bij **Instellingen**. Herlaad daarna allebei de pagina. |
 | "Netwerk blokkeert" | Sommige netwerken van scholen, bedrijven en telefoonproviders laten geen rechtstreekse verbinding toe. Probeer een ander netwerk of een hotspot. Blijft het gebeuren, gebruik dan Firebase (hieronder). |
 | "Geen verbinding" | Je hebt geen internet, of het netwerk blokkeert de doorgeefluiken. Alleen studeren werkt wel. |

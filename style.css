@@ -25,8 +25,8 @@ svg { width: 22px; height: 22px; fill: currentColor; display: block; }
 .btn { background: var(--bg3); border-radius: 12px; min-height: 46px; padding: 0 18px; font-weight: 600; white-space: nowrap; transition: background .15s; }
 .btn:hover { background: #235863; }
 .btn.danger { background: #6d2f35; }
-input[type=text], input[type=number] { background: #0a232b; border: 1.5px solid var(--line); border-radius: 12px; min-height: 46px; padding: 0 14px; width: 100%; font-size: 16px; }
-input[type=text]:focus, input[type=number]:focus { border-color: var(--moon); outline: none; }
+input[type=text], input[type=number], input[type=datetime-local] { background: #0a232b; border: 1.5px solid var(--line); border-radius: 12px; min-height: 46px; padding: 0 14px; width: 100%; font-size: 16px; }
+input[type=text]:focus, input[type=number]:focus, input[type=datetime-local]:focus { border-color: var(--moon); outline: none; }
 input::placeholder { color: #86a4a8; }
 input[type=range] { -webkit-appearance: none; appearance: none; background: transparent; height: 32px; width: 100%; cursor: pointer; --p: 50%; }
 input[type=range]::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--moon) var(--p), rgba(238,245,240,.24) var(--p)); }

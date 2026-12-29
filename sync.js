@@ -29,7 +29,7 @@
 
     return {
       live: true,
-      now: () => Date.now() + offset,
+      now: () => Math.round(Date.now() + offset),
       onStatus(cb) { onStat = cb; cb(connected ? 'online' : 'offline'); },
       onRoom(cb) { F.onValue(room(), s => cb(s.val() || {}), () => onStat('denied')); },
       update(paths) { return F.update(room(), clean(paths)); },

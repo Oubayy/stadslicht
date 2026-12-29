@@ -193,7 +193,9 @@
     if (!l || !l.sid || recorded.has(l.sid + l.end) || (room.sessions && room.sessions[l.sid] && room.sessions[l.sid].end === l.end)) return;
     recorded.add(l.sid + l.end);
     const k = `sessions/${l.sid}/`, u = { [k + 'start']: l.start, [k + 'end']: l.end, [k + 'len']: l.len, [k + 'day']: l.day };
-    for (const id of Object.keys(l.joined || {})) u[`${k}joined/${id}`] = true;
+    // Sessies met een punt in de naam werden door een fout niet bewaard, en wie meedeed ook niet. Vraag het daarom aan allebei
+    const who = l.sid.includes('.') ? UIDS : Object.keys(l.joined || {});
+    for (const id of who) u[`${k}joined/${id}`] = true;
     store.update(u, l.at || l.end).catch(() => recorded.delete(l.sid + l.end));
   }
 
@@ -637,6 +639,22 @@
     drawAll();
   }
 
+  // Voor als er een keer iets misging: een sessie die niet in de lijst staat alsnog toevoegen
+  function addSheet() {
+    const n = h('input', { type: 'number', id: 'add-n', min: 1, max: 300, value: 50, inputmode: 'numeric' });
+    const loc = ts => { const d = new Date(ts); return `${L.dayKey(ts)}T${L.pad(d.getHours())}:${L.pad(d.getMinutes())}`; };
+    const w = h('input', { type: 'datetime-local', id: 'add-w', value: loc(store.now() - 60 * MIN), max: loc(store.now()) });
+    sheet('Sessie toevoegen', h('form', { class: 'set', onsubmit: e => {
+      e.preventDefault();
+      const len = L.clamp(Math.round(+n.value) || 50, 1, 300), at = new Date(w.value).getTime(), start = Math.min(at || Infinity, store.now() - len * MIN), id = newSid(), k = `sessions/${id}/`;
+      hide('sheet');
+      store.update({ [k + 'start']: start, [k + 'end']: start + len * MIN, [k + 'len']: len, [k + 'day']: L.dayKey(start), [k + 'joined/' + P[0].id]: true, [k + 'joined/' + P[1].id]: true })
+        .catch(() => toast('Opslaan lukte niet. Controleer je verbinding.'));
+    } }, h('p', { class: 'lead' }, 'Is er een sessie niet bewaard? Voeg hem hier toe. Daarna vullen jullie allebei je gefocuste minuten in.'),
+      h('label', {}, 'Hoe lang duurde de sessie? (min)', n), h('label', {}, 'Wanneer begon hij, ongeveer?', w), h('button', { class: 'moon wide' }, 'Voeg toe')));
+    n.select();
+  }
+
   /* ── Vandaag, dagen, stad ───────────────────────────────── */
   function meterRows(s, edit) {
     return h('div', { class: 'meters' }, P.map(p => {
@@ -655,6 +673,7 @@
       $('today').replaceChildren(...(list.length ? list.slice().reverse().map(s => sessRow(s)) : [h('p', { class: 'empty' }, 'Nog geen sessie vandaag. Zodra de eerste klaar is, staat hier jullie eerste gebouw.')]));
     });
   }
+  $('b-addsess').onclick = () => { if (room) addSheet(); };
   let range = mem.get('range', 7);
   $('range').onclick = e => { const b = e.target.closest('button'); if (!b) return; range = +b.dataset.r; mem.set('range', range); drawDays(); };
   function slots() {
